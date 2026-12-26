@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Package, Trash2, Pencil, X, Upload } from 'lucide-react';
+import { fetchImagesBatch } from '../../lib/imagesBatch.js';
 
 const EMPTY = {
   name: '', description: '', category_id: '', price: 0, stock: 0,
@@ -26,8 +27,12 @@ export default function AdminProducts() {
     api('/categories').then(setCategories).catch(() => {});
   }, []);
 
+  // ONE request for every product's images
   useEffect(() => {
-    products.forEach((p) => loadImages(p.id));
+    if (products.length === 0) return;
+    fetchImagesBatch(products.map((p) => p.id))
+      .then(setProductImages)
+      .catch(() => {});
   }, [products]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -68,9 +73,9 @@ export default function AdminProducts() {
   };
 
   const loadImages = (productId) => {
-    api(`/products/${productId}/images`).then((imgs) =>
-      setProductImages((prev) => ({ ...prev, [productId]: imgs }))
-    );
+    api(`/products/${productId}/images`)
+      .then((imgs) => setProductImages((prev) => ({ ...prev, [productId]: imgs })))
+      .catch(() => {});   // was missing: an error here caused unhandled rejections
   };
 
   const deleteImage = async (productId, imageId) => {

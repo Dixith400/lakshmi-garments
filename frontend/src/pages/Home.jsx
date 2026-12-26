@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/api.js';
+import { apiRetry, fetchImagesBatch } from '../lib/imagesBatch.js';
 import { Search, ChevronDown, ChevronUp, Heart, ShoppingCart } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
 import { useCart } from '../lib/cart.jsx';
@@ -20,16 +20,20 @@ export default function Home() {
   const { isWishlisted, toggleWishlist } = useWishlist();
 
   useEffect(() => {
-    api('/settings').then(setSettings).catch(() => {});
-    api('/products').then((prods) => {
+    // GETs now retry if Render is still waking up
+    apiRetry('/settings').then(setSettings).catch(() => {});
+    apiRetry('/categories').then(setCategories).catch(() => {});
+
+    apiRetry('/products').then(async (prods) => {
       setProducts(prods);
-      prods.forEach((p) => {
-        api(`/products/${p.id}/images`).then((imgs) =>
-          setProductImages((prev) => ({ ...prev, [p.id]: imgs }))
-        );
-      });
+      try {
+        // ONE request for every product's images (was ~20 parallel requests)
+        const imgs = await fetchImagesBatch(prods.map((p) => p.id));
+        setProductImages(imgs);
+      } catch {
+        // images failed: cards fall back to p.image_url, page still works
+      }
     }).catch(() => {});
-    api('/categories').then(setCategories).catch(() => {});
   }, []);
 
   const filtered = products.filter((p) => {

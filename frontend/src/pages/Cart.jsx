@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useCart } from '../lib/cart.jsx';
 import { api } from '../lib/api.js';
 import { Minus, Plus, Trash2, ShoppingCart, MapPin } from 'lucide-react';
+import { fetchImagesBatch } from '../lib/imagesBatch.js';
 
 // ...loadRazorpay unchanged...
 
@@ -23,14 +24,16 @@ export default function Cart() {
     }).catch(() => {});
   }, []);
 
-  // NEW: fetch product image gallery, same as Home.jsx
+  // ONE request for all cart products we haven't fetched images for yet
   useEffect(() => {
-    items.forEach((i) => {
-      if (productImages[i.product.id]) return; // already fetched
-      api(`/products/${i.product.id}/images`).then((imgs) =>
-        setProductImages((prev) => ({ ...prev, [i.product.id]: imgs }))
-      ).catch(() => {});
-    });
+    const missing = items
+      .map((i) => i.product.id)
+      .filter((id) => !productImages[id]);   // [] counts as "already fetched"
+    if (missing.length === 0) return;
+
+    fetchImagesBatch(missing)
+      .then((result) => setProductImages((prev) => ({ ...prev, ...result })))
+      .catch(() => {});
   }, [items]);
 
   const total = items.reduce((sum, i) => sum + i.product.price * i.quantity, 0);

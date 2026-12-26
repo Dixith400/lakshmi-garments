@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/api.js';
+import { fetchImagesBatch } from '../lib/imagesBatch.js';
 import { useWishlist } from '../lib/wishlist.jsx';
 import { useCart } from '../lib/cart.jsx';
 import { Heart, ShoppingCart } from 'lucide-react';
@@ -10,14 +10,16 @@ export default function Wishlist() {
   const { addToCart } = useCart();
   const [productImages, setProductImages] = useState({}); // NEW
 
-  // NEW: fetch product image gallery, same as Home.jsx
+  // ONE request for all wishlist products we haven't fetched images for yet
   useEffect(() => {
-    items.forEach((i) => {
-      if (productImages[i.product.id]) return;
-      api(`/products/${i.product.id}/images`).then((imgs) =>
-        setProductImages((prev) => ({ ...prev, [i.product.id]: imgs }))
-      ).catch(() => {});
-    });
+    const missing = items
+      .map((i) => i.product.id)
+      .filter((id) => !productImages[id]);   // [] counts as "already fetched"
+    if (missing.length === 0) return;
+
+    fetchImagesBatch(missing)
+      .then((result) => setProductImages((prev) => ({ ...prev, ...result })))
+      .catch(() => {});                       // on failure, cards fall back to image_url
   }, [items]);
 
   return (
