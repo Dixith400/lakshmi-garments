@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import require_admin
 
 router = APIRouter()
@@ -12,7 +12,7 @@ class CategoryIn(BaseModel):
 
 @router.get("/api/categories")
 def list_categories():
-    return supabase.table("categories").select("*").order("name").execute().data
+    return with_retry(lambda: supabase.table("categories").select("*").order("name").execute().data)
 
 
 @router.post("/api/categories")

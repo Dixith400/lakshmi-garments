@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import get_current_user, require_admin
 
 router = APIRouter()
@@ -30,7 +30,8 @@ class ProductPatch(BaseModel):
 
 @router.get("/api/products")
 def list_products():
-    return supabase.table("products").select("*").order("created_at", desc=True).execute().data
+    return with_retry(lambda: supabase.table("products").select("*")
+                      .order("created_at", desc=True).execute().data)
 
 
 @router.get("/api/products/{product_id}")

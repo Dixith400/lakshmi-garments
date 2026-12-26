@@ -2,7 +2,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
 from typing import Optional
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import require_admin
 
 router = APIRouter()
@@ -23,7 +23,7 @@ class SettingsIn(BaseModel):
 
 @router.get("/api/settings")
 def get_settings():
-    rows = supabase.table("shop_settings").select("*").eq("id", 1).execute().data
+    rows = with_retry(lambda: supabase.table("shop_settings").select("*").eq("id", 1).execute().data)
     return rows[0] if rows else {
         "shop_name": "Lakshmi Garments and Jewelry",
         "address": "Main Bazaar Road, Your City",

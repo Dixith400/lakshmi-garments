@@ -1,6 +1,6 @@
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import require_admin
 
 router = APIRouter()
@@ -52,8 +52,22 @@ async def upload_images(product_id: str, files: list[UploadFile] = File(...),
 
 @router.get("/api/products/{product_id}/images")
 def list_images(product_id: str):
-    return supabase.table("product_images").select("*") \
-        .eq("product_id", product_id).order("created_at").execute().data
+    return with_retry(lambda: supabase.table("product_images").select("*")
+                      .eq("product_id", product_id).order("created_at").execute().data)
+
+
+# NEW: images for MANY products in ONE request -> /api/product-images?ids=id1,id2,id3
+@router.get("/api/product-images")
+def list_images_batch(ids: str):
+    id_list = [i for i in ids.split(",") if i][:100]   # cap so the URL stays short
+    if not id_list:
+        return {}
+    rows = with_retry(lambda: supabase.table("product_images").select("*")
+                      .in_("product_id", id_list).order("created_at").execute().data)
+    grouped = {}                                       # {product_id: [image, image, ...]}
+    for r in rows:
+        grouped.setdefault(r["product_id"], []).append(r)
+    return grouped
 
 
 @router.delete("/api/products/{product_id}/images/{image_id}")

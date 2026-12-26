@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import get_current_user
 
 router = APIRouter()
@@ -17,13 +17,23 @@ class CartQtyPatch(BaseModel):
     quantity: int
 
 
+
+
 def _cart_with_products(rows: list) -> list:
+    if not rows:
+        return []
+    ids = list({r["product_id"] for r in rows if r["product_id"]})
+    if not ids:
+        return []
+    # ONE query for all products in the cart, then look them up from a dict
+    prods = with_retry(lambda: supabase.table("products").select("*").in_("id", ids).execute().data)
+    by_id = {p["id"]: p for p in prods}
+
     out = []
     for r in rows:
-        prod_rows = supabase.table("products").select("*").eq("id", r["product_id"]).execute().data
-        if not prod_rows:
+        prod = by_id.get(r["product_id"])
+        if not prod:
             continue
-        prod = prod_rows[0]
         out.append({
             **r,
             "product": {
@@ -31,7 +41,7 @@ def _cart_with_products(rows: list) -> list:
                 "name": prod["name"],
                 "price": prod["price"],
                 "stock": prod["stock"],
-                "sold_count": prod["sold_count"],   # ← added
+                "sold_count": prod["sold_count"],
                 "image_url": prod["image_url"],
             }
         })

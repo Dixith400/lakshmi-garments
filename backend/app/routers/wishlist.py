@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from app.db import supabase
+from app.db import supabase, with_retry
 from app.deps import get_current_user
 
 router = APIRouter()
@@ -12,15 +12,15 @@ class WishlistIn(BaseModel):
 
 @router.get("/api/wishlist")
 def get_wishlist(user: dict = Depends(get_current_user)):
-    rows = supabase.table("wishlist_items").select("*") \
-        .eq("user_id", user.id).order("created_at", desc=True).execute().data
-    out = []
-    for r in rows:
-        prod_rows = supabase.table("products").select("*").eq("id", r["product_id"]).execute().data
-        if not prod_rows:
-            continue
-        out.append({**r, "product": prod_rows[0]})
-    return out
+    rows = with_retry(lambda: supabase.table("wishlist_items").select("*")
+                      .eq("user_id", user.id).order("created_at", desc=True).execute().data)
+    ids = list({r["product_id"] for r in rows if r["product_id"]})
+    if not ids:
+        return []
+    # ONE query for all wishlisted products, then look them up from a dict
+    prods = with_retry(lambda: supabase.table("products").select("*").in_("id", ids).execute().data)
+    by_id = {p["id"]: p for p in prods}
+    return [{**r, "product": by_id[r["product_id"]]} for r in rows if r["product_id"] in by_id]
 
 
 @router.post("/api/wishlist")

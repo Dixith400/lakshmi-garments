@@ -61,7 +61,7 @@ create table if not exists order_items (
   size text,
   color text,
   quantity integer not null,
-  unit_price numeric not null
+  unit_price numeric not null, 
   image_url text default ''
 );
 
